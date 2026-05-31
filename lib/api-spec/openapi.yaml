@@ -1,0 +1,539 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: stock
+    description: Stock analysis operations
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /stock/{ticker}:
+    get:
+      operationId: getStockData
+      tags: [stock]
+      summary: Get stock financial data
+      description: Returns comprehensive financial data for a stock ticker
+      parameters:
+        - name: ticker
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Stock financial data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockData"
+        "404":
+          description: Ticker not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "400":
+          description: Invalid ticker
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /stock/{ticker}/news:
+    get:
+      operationId: getStockNews
+      tags: [stock]
+      summary: Get stock news
+      description: Returns recent news headlines for a stock ticker
+      parameters:
+        - name: ticker
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Stock news articles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/NewsArticle"
+        "400":
+          description: Invalid ticker
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /stock/{ticker}/chart/{range}:
+    get:
+      operationId: getStockChart
+      tags: [stock]
+      summary: Get stock price series for a time range
+      description: >
+        Returns a historical close-price series for the requested time range,
+        backed by the Yahoo Finance v8 chart API. Intraday ranges (1D, 1W)
+        return points with time-of-day; longer ranges return daily/weekly points.
+      parameters:
+        - name: ticker
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: range
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: ["1D", "1W", "1M", "6M", "1Y", "5Y"]
+      responses:
+        "200":
+          description: Price series
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChartSeries"
+        "400":
+          description: Invalid ticker
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /stock/{ticker}/analyze:
+    post:
+      operationId: analyzeStock
+      tags: [stock]
+      summary: Analyze stock with AI
+      description: >
+        Streams an AI investment analysis for the given ticker.
+        Response is text/event-stream (SSE). Each event contains
+        { content: string } delta chunks, ending with { done: true }.
+        Use fetch + ReadableStream on the client — do NOT use the generated hook.
+      parameters:
+        - name: ticker
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Streaming AI analysis (SSE)
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          description: Invalid ticker
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
+    ApiError:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    Competitor:
+      type: object
+      properties:
+        ticker:
+          type: string
+        name:
+          type: string
+        marketCap:
+          type: ["number", "null"]
+        peRatio:
+          type: ["number", "null"]
+      required:
+        - ticker
+        - name
+        - marketCap
+        - peRatio
+
+    EarningsEntry:
+      type: object
+      properties:
+        date:
+          type: string
+        actual:
+          type: ["number", "null"]
+        estimate:
+          type: ["number", "null"]
+        surprise:
+          type: ["number", "null"]
+      required:
+        - date
+        - actual
+        - estimate
+        - surprise
+
+    SourceTag:
+      type: string
+      enum: [actual, calculated, estimated, mock, user]
+      description: Provenance of a metric value
+
+    MetricWithSource:
+      type: object
+      properties:
+        value:
+          type: ["number", "null"]
+        source:
+          $ref: "#/components/schemas/SourceTag"
+      required:
+        - value
+        - source
+
+    Scenario:
+      type: object
+      properties:
+        name:
+          type: string
+          enum: [bull, base, bear]
+        growthRate:
+          type: number
+        terminalGrowth:
+          type: number
+        wacc:
+          type: number
+        fairValuePerShare:
+          type: ["number", "null"]
+        upsidePct:
+          type: ["number", "null"]
+      required:
+        - name
+        - growthRate
+        - terminalGrowth
+        - wacc
+        - fairValuePerShare
+        - upsidePct
+
+    DCFAssumptions:
+      type: object
+      properties:
+        baseFCF:
+          type: ["number", "null"]
+        baseGrowthRate:
+          type: number
+        forecastYears:
+          type: integer
+        terminalGrowth:
+          type: number
+        wacc:
+          type: number
+        riskFreeRate:
+          type: number
+        equityRiskPremium:
+          type: number
+        beta:
+          type: number
+        costOfDebtPretax:
+          type: number
+        taxRate:
+          type: number
+        netDebt:
+          type: ["number", "null"]
+        sharesOutstanding:
+          type: ["number", "null"]
+      required:
+        - baseFCF
+        - baseGrowthRate
+        - forecastYears
+        - terminalGrowth
+        - wacc
+        - riskFreeRate
+        - equityRiskPremium
+        - beta
+        - costOfDebtPretax
+        - taxRate
+        - netDebt
+        - sharesOutstanding
+
+    Valuation:
+      type: object
+      properties:
+        scenarios:
+          type: array
+          items:
+            $ref: "#/components/schemas/Scenario"
+        impliedGrowthRate:
+          type: ["number", "null"]
+        baseFairValue:
+          type: ["number", "null"]
+        baseUpsidePct:
+          type: ["number", "null"]
+        assumptions:
+          $ref: "#/components/schemas/DCFAssumptions"
+        riskScore:
+          type: number
+          description: 0 (low risk) to 100 (high risk)
+        dataQuality:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              ok:
+                type: boolean
+              note:
+                type: ["string", "null"]
+            required:
+              - field
+              - ok
+              - note
+      required:
+        - scenarios
+        - impliedGrowthRate
+        - baseFairValue
+        - baseUpsidePct
+        - assumptions
+        - riskScore
+        - dataQuality
+
+    StockData:
+      type: object
+      properties:
+        ticker:
+          type: string
+        name:
+          type: string
+        sector:
+          type: ["string", "null"]
+        industry:
+          type: ["string", "null"]
+        price:
+          type: ["number", "null"]
+        currency:
+          type: ["string", "null"]
+        marketCap:
+          type: ["number", "null"]
+        peRatio:
+          type: ["number", "null"]
+        forwardPE:
+          type: ["number", "null"]
+        pegRatio:
+          type: ["number", "null"]
+        eps:
+          type: ["number", "null"]
+        epsForward:
+          type: ["number", "null"]
+        revenueGrowthYoY:
+          type: ["number", "null"]
+        earningsGrowthYoY:
+          type: ["number", "null"]
+        grossMargin:
+          type: ["number", "null"]
+        operatingMargin:
+          type: ["number", "null"]
+        netMargin:
+          type: ["number", "null"]
+        returnOnEquity:
+          type: ["number", "null"]
+        returnOnAssets:
+          type: ["number", "null"]
+        debtToEquity:
+          type: ["number", "null"]
+        currentRatio:
+          type: ["number", "null"]
+        freeCashFlow:
+          type: ["number", "null"]
+        dividendYield:
+          type: ["number", "null"]
+        week52High:
+          type: ["number", "null"]
+        week52Low:
+          type: ["number", "null"]
+        priceToBook:
+          type: ["number", "null"]
+        enterpriseValueToEbitda:
+          type: ["number", "null"]
+        analystTargetLow:
+          type: ["number", "null"]
+        analystTargetHigh:
+          type: ["number", "null"]
+        analystTargetMean:
+          type: ["number", "null"]
+        analystRecommendation:
+          type: ["string", "null"]
+        analystCount:
+          type: ["number", "null"]
+        beta:
+          type: ["number", "null"]
+        sharesOutstanding:
+          type: ["number", "null"]
+        shortRatio:
+          type: ["number", "null"]
+        recentEarnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/EarningsEntry"
+        competitors:
+          type: array
+          items:
+            $ref: "#/components/schemas/Competitor"
+        description:
+          type: ["string", "null"]
+        valuation:
+          $ref: "#/components/schemas/Valuation"
+        priceHistory:
+          type: array
+          description: Historical daily close prices (~6 months)
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+                description: ISO YYYY-MM-DD
+              close:
+                type: number
+            required:
+              - date
+              - close
+        forecast:
+          type: object
+          description: Forward 6-month price forecast derived from DCF scenarios
+          properties:
+            horizonMonths:
+              type: integer
+            bull:
+              type: ["number", "null"]
+            base:
+              type: ["number", "null"]
+            bear:
+              type: ["number", "null"]
+          required:
+            - horizonMonths
+            - bull
+            - base
+            - bear
+      required:
+        - ticker
+        - name
+        - sector
+        - industry
+        - price
+        - currency
+        - marketCap
+        - peRatio
+        - forwardPE
+        - pegRatio
+        - eps
+        - epsForward
+        - revenueGrowthYoY
+        - earningsGrowthYoY
+        - grossMargin
+        - operatingMargin
+        - netMargin
+        - returnOnEquity
+        - returnOnAssets
+        - debtToEquity
+        - currentRatio
+        - freeCashFlow
+        - dividendYield
+        - week52High
+        - week52Low
+        - priceToBook
+        - enterpriseValueToEbitda
+        - analystTargetLow
+        - analystTargetHigh
+        - analystTargetMean
+        - analystRecommendation
+        - analystCount
+        - beta
+        - sharesOutstanding
+        - shortRatio
+        - recentEarnings
+        - competitors
+        - description
+        - valuation
+        - priceHistory
+        - forecast
+
+    ChartSeries:
+      type: object
+      properties:
+        range:
+          type: string
+          enum: ["1D", "1W", "1M", "6M", "1Y", "5Y"]
+        currency:
+          type: ["string", "null"]
+        timezone:
+          type: ["string", "null"]
+          description: IANA exchange timezone (e.g. America/New_York) for intraday formatting
+        intraday:
+          type: boolean
+          description: True for 1D/1W so the client formats the X axis as time
+        points:
+          type: array
+          items:
+            type: object
+            properties:
+              t:
+                type: integer
+                description: Epoch seconds
+              close:
+                type: number
+            required:
+              - t
+              - close
+      required:
+        - range
+        - intraday
+        - points
+
+    NewsArticle:
+      type: object
+      properties:
+        title:
+          type: string
+        publisher:
+          type: ["string", "null"]
+        link:
+          type: ["string", "null"]
+        publishedAt:
+          type: ["string", "null"]
+        summary:
+          type: ["string", "null"]
+      required:
+        - title
+        - publisher
+        - link
+        - publishedAt
+        - summary
